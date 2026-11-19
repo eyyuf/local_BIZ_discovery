@@ -93,21 +93,29 @@ export function PlaceHero({
 
   return (
     <div className="relative w-full h-[520px] sm:h-[580px] lg:h-[640px] overflow-hidden bg-[#151513] select-none">
-      {/* Background Hero Image */}
+      {/* 1. Ambient Blurred Backdrop (Provides depth, fills wide screens, eliminates pixelation artifacts) */}
+      <div
+        className="absolute inset-0 bg-cover bg-center filter blur-3xl scale-110 opacity-60 pointer-events-none transition-all duration-700"
+        style={{ backgroundImage: `url(${currentPhoto})` }}
+      />
+
+      {/* 2. Master Ultra-HD Hero Image */}
       <img
         src={currentPhoto}
         alt={place?.name || 'Place atmosphere'}
-        className="absolute inset-0 w-full h-full object-cover object-center transition-all duration-700 ease-out"
+        className="relative w-full h-full object-cover object-center transition-all duration-700 ease-out z-10"
         loading="eager"
+        decoding="async"
+        fetchPriority="high"
         onError={(e) => {
           e.currentTarget.onerror = null;
           e.currentTarget.src = PLACE_PLACEHOLDER;
         }}
       />
 
-      {/* Multi-tier gradient overlay for readability */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent pointer-events-none" />
-      <div className="absolute inset-0 bg-gradient-to-b from-black/80 via-transparent to-black/80 pointer-events-none" />
+      {/* 3. Cinematic Vignette (Preserves photo richness while keeping text readable) */}
+      <div className="absolute inset-0 z-20 bg-gradient-to-t from-[#0D0D0C] via-[#0D0D0C]/40 to-transparent pointer-events-none" />
+      <div className="absolute inset-0 z-20 bg-gradient-to-b from-black/60 via-transparent to-transparent pointer-events-none" />
 
       {/* Top Floating Controls */}
       <div className="absolute top-6 inset-x-0 z-30 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between">

@@ -12,7 +12,32 @@
 export function getOptimizedImageUrl(url, options = {}) {
   if (!url || typeof url !== 'string') return url;
 
-  // Only apply transformations to Cloudinary URLs
+  // 1. Google Places / Maps Usercontent Photos (Ultra-HD resolution)
+  if (url.includes('googleusercontent.com') || url.includes('ggpht.com')) {
+    const width = options.width || 1600;
+    // Replace small thumbnails (=w408-..., =s400, etc.) with requested HD master width
+    return url.replace(/=(w\d+.*|s\d+.*)$/, `=w${width}-k-no`);
+  }
+
+  // 2. Unsplash Photography (High resolution and quality)
+  if (url.includes('images.unsplash.com')) {
+    const width = options.width || 1600;
+    const quality = options.quality === 'auto' ? 85 : (options.quality || 85);
+    let optimized = url;
+    if (/w=\d+/.test(optimized)) {
+      optimized = optimized.replace(/w=\d+/, `w=${width}`);
+    } else {
+      optimized += `&w=${width}`;
+    }
+    if (/q=\d+/.test(optimized)) {
+      optimized = optimized.replace(/q=\d+/, `q=${quality}`);
+    } else {
+      optimized += `&q=${quality}`;
+    }
+    return optimized;
+  }
+
+  // 3. Only apply transformations to Cloudinary URLs
   if (!url.includes('cloudinary.com') || !url.includes('/upload/')) {
     return url;
   }

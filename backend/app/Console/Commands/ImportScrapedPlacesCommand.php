@@ -141,9 +141,13 @@ class ImportScrapedPlacesCommand extends Command
             // 8. Attach Category
             $existing->categories()->syncWithoutDetaching([$targetCategory->id]);
 
-            // 9. Cover Image
+            // 9. Cover Image (Ensure Ultra-HD resolution for Google Photos)
             $imageUrl = $item['imageUrl'] ?? null;
             if (!empty($imageUrl) && filter_var($imageUrl, FILTER_VALIDATE_URL)) {
+                if (str_contains($imageUrl, 'googleusercontent.com') || str_contains($imageUrl, 'ggpht.com')) {
+                    $imageUrl = preg_replace('/=(w\d+.*|s\d+.*)$/', '=w1600-k-no', $imageUrl);
+                }
+
                 PlaceImage::updateOrCreate(
                     [
                         'place_id' => $existing->id,
