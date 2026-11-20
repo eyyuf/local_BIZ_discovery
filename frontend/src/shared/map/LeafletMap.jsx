@@ -15,62 +15,6 @@ function escapeHtml(str) {
 }
 
 /**
- * Detects overlapping or nearly identical coordinates (< ~15m)
- * and applies visual-only radial displacement so all markers remain individually accessible.
- * Original coordinates inside place objects are strictly preserved.
- */
-function getDisplacedCoordinates(places) {
-  const coordsMap = new Map();
-
-  places.forEach((place, index) => {
-    const lat = parseFloat(place.latitude);
-    const lng = parseFloat(place.longitude);
-    // Key by ~15m threshold (4 decimal places)
-    const key = `${lat.toFixed(4)}_${lng.toFixed(4)}`;
-
-    if (!coordsMap.has(key)) {
-      coordsMap.set(key, []);
-    }
-    coordsMap.get(key).push({ place, index, lat, lng });
-  });
-
-  const result = [];
-
-  coordsMap.forEach((group) => {
-    if (group.length === 1) {
-      const item = group[0];
-      result.push({
-        place: item.place,
-        rank: item.index + 1,
-        lat: item.lat,
-        lng: item.lng,
-        isDisplaced: false,
-      });
-    } else {
-      // Small visual radial displacement (~22 meters)
-      const radiusDeg = 0.0002;
-      group.forEach((item, i) => {
-        const angle = (2 * Math.PI * i) / group.length;
-        const displacedLat = item.lat + radiusDeg * Math.cos(angle);
-        const displacedLng =
-          item.lng + (radiusDeg * Math.sin(angle)) / Math.cos((item.lat * Math.PI) / 180);
-
-        result.push({
-          place: item.place,
-          rank: item.index + 1,
-          lat: displacedLat,
-          lng: displacedLng,
-          isDisplaced: true,
-        });
-      });
-    }
-  });
-
-  result.sort((a, b) => a.rank - b.rank);
-  return result;
-}
-
-/**
  * Creates Yelp-inspired numbered & category-accented custom Leaflet DivIcons.
  */
 function createNumberedPlaceIcon({ rank, categoryName, isSelected = false, placeName = '' }) {
@@ -259,7 +203,7 @@ export function LeafletMap({
 
         tileLayer.addTo(map);
 
-        // Marker layer group
+        // Marker layer group for high performance and zero external plugin fragility
         markersLayerRef.current = L.layerGroup().addTo(map);
         mapInstanceRef.current = map;
 
@@ -304,17 +248,26 @@ export function LeafletMap({
           bounds.extend(radiusCircle.getBounds());
         }
 
-        // 2. Render place markers with sequential rank numbers & overlapping displacement
-        if (validMarkers.length > 0) {
-          const displacedMarkers = getDisplacedCoordinates(validMarkers);
+        // 2. Index co-located venues sharing exact coordinates (e.g. same mall or plaza)
+        const coordsIndex = new Map();
+        validMarkers.forEach((p, idx) => {
+          const pLat = parseFloat(p.latitude);
+          const pLng = parseFloat(p.longitude);
+          const key = `${pLat.toFixed(5)}_${pLng.toFixed(5)}`;
+          if (!coordsIndex.has(key)) coordsIndex.set(key, []);
+          coordsIndex.get(key).push({ place: p, rank: idx + 1 });
+        });
 
-          displacedMarkers.forEach((item) => {
-            const place = item.place;
-            const rank = item.rank;
+        // 3. Render all place markers with Yelp-style crisp rank pins at their real GPS coordinates
+        if (validMarkers.length > 0) {
+          validMarkers.forEach((place, index) => {
+            const rank = index + 1;
+            const pLat = parseFloat(place.latitude);
+            const pLng = parseFloat(place.longitude);
             const categoryLabel = getPlaceCategoryLabel(place);
             const isSelected = selectedPlaceId && String(selectedPlaceId) === String(place.id || place.slug);
 
-            bounds.extend([item.lat, item.lng]);
+            bounds.extend([pLat, pLng]);
 
             const normalIcon = createNumberedPlaceIcon({
               rank,
@@ -330,17 +283,22 @@ export function LeafletMap({
               placeName: place.name,
             });
 
-            const marker = L.marker([item.lat, item.lng], {
+            const marker = L.marker([pLat, pLng], {
               icon: isSelected ? activeIcon : normalIcon,
               title: place.name,
-              zIndexOffset: isSelected ? 1000 : 0,
+              zIndexOffset: isSelected ? 1000 : rank,
             });
 
             const rawRating = Number(place.average_rating);
             const hasRating = !isNaN(rawRating) && rawRating > 0;
 
+            const coordKey = `${pLat.toFixed(5)}_${pLng.toFixed(5)}`;
+            const coLocated = (coordsIndex.get(coordKey) || []).filter(
+              (item) => String(item.place.id || item.place.slug) !== String(place.id || place.slug)
+            );
+
             const popupContent = `
-              <div class="custom-carto-popup" style="font-family: system-ui, -apple-system, sans-serif; min-width: 200px; padding: 2px;">
+              <div class="custom-carto-popup" style="font-family: system-ui, -apple-system, sans-serif; min-width: 220px; padding: 2px;">
                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
                   <span style="display: inline-block; padding: 2px 8px; border-radius: 9999px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15); font-size: 10px; font-weight: 700; color: #F5B301;">
                     #${rank} — ${escapeHtml(categoryLabel)}
@@ -377,6 +335,25 @@ export function LeafletMap({
                       : ''
                   }
                 </div>
+                ${
+                  coLocated.length > 0
+                    ? `<div style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed rgba(255,255,255,0.15); font-size: 10px; color: #AAA69C;">
+                        <span style="color: #F5B301; font-weight: 700;">Also at this location (${coLocated.length}):</span>
+                        <div style="margin-top: 3px; display: flex; flex-direction: column; gap: 2px;">
+                          ${coLocated
+                            .slice(0, 3)
+                            .map(
+                              (item) => `
+                            <a href="/places/${item.place.slug}" style="color: #E0DDD5; text-decoration: none; font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                              #${item.rank} ${escapeHtml(item.place.name)}
+                            </a>
+                          `
+                            )
+                            .join('')}
+                        </div>
+                      </div>`
+                    : ''
+                }
               </div>
             `;
 
@@ -400,12 +377,13 @@ export function LeafletMap({
           });
         }
 
-        // 3. Add search center pin if requested
+        // 4. Add search center pin if requested
         if (showCenterPin && lat && lng) {
           bounds.extend([validCenterLat, validCenterLng]);
           const centerMarker = L.marker([validCenterLat, validCenterLng], {
             icon: createCenterRadarIcon(),
             title: name || 'Search Center',
+            zIndexOffset: 500,
           });
           centerMarker.bindPopup(`
             <div style="font-family: system-ui, -apple-system, sans-serif; font-size: 12px; color: #F5F2EA;">
@@ -512,6 +490,7 @@ export function LeafletMap({
       const currentEntry = markersMap.get(currentSelectedId);
       currentEntry.marker.setIcon(currentEntry.activeIcon);
       currentEntry.marker.setZIndexOffset(1000);
+      currentEntry.marker.openPopup();
     }
   }, [selectedPlaceId]);
 
