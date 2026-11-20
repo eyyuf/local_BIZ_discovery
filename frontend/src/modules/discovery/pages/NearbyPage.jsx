@@ -8,7 +8,7 @@ import { getPlacePrimaryPhoto, PLACE_PLACEHOLDER } from '@/shared/utils/placeIma
 import { getPlaceCategoryLabel } from '@/shared/utils/placeCategories';
 import { VerifiedBadge } from '@/shared/components/VerifiedBadge';
 
-// Safe distance formatting from API response
+// Safe distance formatting from API response with meter resolution for walking distance
 function formatDistance(distanceKm) {
   if (distanceKm === null || distanceKm === undefined || distanceKm === '') {
     return null;
@@ -17,7 +17,20 @@ function formatDistance(distanceKm) {
   if (isNaN(dist) || !isFinite(dist)) {
     return null;
   }
+  if (dist < 1) {
+    return `${Math.round(dist * 1000)} m away`;
+  }
   return `${dist.toFixed(1)} km away`;
+}
+
+// User-friendly radius label: meters under 1 km, km for 1 km and above
+function formatRadiusLabel(r) {
+  const val = parseFloat(r);
+  if (isNaN(val) || val <= 0) return '';
+  if (val < 1) {
+    return `${Math.round(val * 1000)} m`;
+  }
+  return `${val} km`;
 }
 
 // Distance from central Addis Ababa in km
@@ -59,14 +72,24 @@ export function NearbyPage() {
   const [locationStatus, setLocationStatus] = useState('ready');
   const [locationErrorMessage, setLocationErrorMessage] = useState(null);
 
-  const [radius, setRadius] = useState(10);
+  const [radius, setRadius] = useState(1);
   const [places, setPlaces] = useState([]);
   const [isLoadingPlaces, setIsLoadingPlaces] = useState(false);
   const [placesError, setPlacesError] = useState(null);
   const [selectedPlaceId, setSelectedPlaceId] = useState(null);
   const [hoveredPlaceId, setHoveredPlaceId] = useState(null);
 
-  const radiusOptions = [2, 5, 10, 25];
+  // Granular radius options including walking distance in meters (100m, 250m, 500m) to prevent compaction
+  const RADIUS_OPTIONS = [
+    { value: 0.1, label: '100 m' },
+    { value: 0.25, label: '250 m' },
+    { value: 0.5, label: '500 m' },
+    { value: 1, label: '1 km' },
+    { value: 2, label: '2 km' },
+    { value: 5, label: '5 km' },
+    { value: 10, label: '10 km' },
+    { value: 25, label: '25 km' },
+  ];
 
   // Mobile Bottom Sheet interaction states: 'collapsed' | 'expanded'
   const [sheetState, setSheetState] = useState('collapsed');
@@ -476,19 +499,19 @@ export function NearbyPage() {
             {/* Desktop Radius Selector Controls positioned directly above map (hidden on mobile, rendered inside sheet on mobile) */}
             <div className="hidden lg:flex items-center gap-2 bg-[#151518] border border-white/[0.08] rounded-xl px-3.5 py-2 shrink-0">
               <span className="text-xs font-mono text-[#AAA69C]/80 shrink-0">Radius:</span>
-              <div className="flex items-center gap-1.5 overflow-x-auto">
-                {radiusOptions.map((r) => (
+              <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+                {RADIUS_OPTIONS.map((opt) => (
                   <button
-                    key={r}
+                    key={opt.value}
                     type="button"
-                    onClick={() => setRadius(r)}
-                    className={`px-3 py-1 rounded-full text-xs font-semibold transition active:scale-95 cursor-pointer ${
-                      radius === r
-                        ? 'border border-emerald-400 bg-emerald-500/20 text-emerald-300 font-bold'
+                    onClick={() => setRadius(opt.value)}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold transition active:scale-95 cursor-pointer shrink-0 ${
+                      radius === opt.value
+                        ? 'border border-emerald-400 bg-emerald-500/20 text-emerald-300 font-bold shadow-sm shadow-emerald-950/40'
                         : 'border border-white/10 bg-black/30 text-[#AAA69C] hover:text-white hover:border-white/30'
                     }`}
                   >
-                    {r} km
+                    {opt.label}
                   </button>
                 ))}
               </div>
@@ -563,25 +586,25 @@ export function NearbyPage() {
             >
               <div className="flex items-center gap-1.5 shrink-0">
                 <span className="text-xs font-mono text-[#AAA69C]/80 shrink-0">Radius:</span>
-                {radiusOptions.map((r) => (
+                {RADIUS_OPTIONS.map((opt) => (
                   <button
-                    key={r}
+                    key={opt.value}
                     type="button"
-                    onClick={() => setRadius(r)}
-                    className={`px-3 py-1 rounded-full text-xs font-semibold transition active:scale-95 cursor-pointer shrink-0 ${
-                      radius === r
-                        ? 'border border-emerald-400 bg-emerald-500/20 text-emerald-300 font-bold'
+                    onClick={() => setRadius(opt.value)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-semibold transition active:scale-95 cursor-pointer shrink-0 ${
+                      radius === opt.value
+                        ? 'border border-emerald-400 bg-emerald-500/20 text-emerald-300 font-bold shadow-sm shadow-emerald-950/40'
                         : 'border border-white/10 bg-black/30 text-[#AAA69C] hover:text-white hover:border-white/30'
                     }`}
                   >
-                    {r} km
+                    {opt.label}
                   </button>
                 ))}
               </div>
               <button
                 type="button"
                 onClick={() => setSheetState((s) => (s === 'collapsed' ? 'expanded' : 'collapsed'))}
-                className="text-[11px] font-mono text-[#AAA69C] hover:text-white px-2.5 py-1 rounded-full border border-white/10 bg-white/5 shrink-0 cursor-pointer transition active:scale-95"
+                className="text-[11px] font-mono text-[#AAA69C] hover:text-white px-2.5 py-1 rounded-full border border-white/10 bg-white/5 shrink-0 cursor-pointer transition active:scale-95 ml-auto"
               >
                 {sheetState === 'collapsed' ? 'Expand ↑' : 'Collapse ↓'}
               </button>
@@ -597,7 +620,7 @@ export function NearbyPage() {
                 Nearby Places ({places.length})
               </h2>
               <span className="text-xs font-mono text-emerald-400">
-                within {radius} km
+                within {formatRadiusLabel(radius)}
               </span>
             </div>
 
@@ -623,7 +646,7 @@ export function NearbyPage() {
               <div className="py-16 text-center rounded-2xl border border-white/10 bg-black/20 p-8 space-y-2">
                 <MapPin className="w-8 h-8 text-[#AAA69C]/40 mx-auto mb-2" />
                 <p className="text-sm font-semibold text-white">
-                  No places found within {radius} km of your location
+                  No places found within {formatRadiusLabel(radius)} of your location
                 </p>
                 <p className="text-xs text-[#AAA69C]">
                   Try expanding the search radius using the options above.

@@ -305,7 +305,11 @@ export function LeafletMap({
                   </span>
                   ${
                     place.distance_km
-                      ? `<span style="font-size: 10px; font-family: monospace; color: #22C55E; font-weight: 700;">${Number(place.distance_km).toFixed(1)} km</span>`
+                      ? `<span style="font-size: 10px; font-family: monospace; color: #22C55E; font-weight: 700;">${
+                          Number(place.distance_km) < 1
+                            ? `${Math.round(Number(place.distance_km) * 1000)} m`
+                            : `${Number(place.distance_km).toFixed(1)} km`
+                        }</span>`
                       : ''
                   }
                 </div>
@@ -389,7 +393,7 @@ export function LeafletMap({
             <div style="font-family: system-ui, -apple-system, sans-serif; font-size: 12px; color: #F5F2EA;">
               <strong>${escapeHtml(name || 'Search Center')}</strong>
               ${address ? `<br/><span style="color: #AAA69C;">${escapeHtml(address)}</span>` : ''}
-              ${radius ? `<br/><span style="color: #22C55E; font-family: monospace; font-size: 11px;">Search Radius: ${radius} km</span>` : ''}
+              ${radius ? `<br/><span style="color: #22C55E; font-family: monospace; font-size: 11px;">Search Radius: ${parseFloat(radius) < 1 ? `${Math.round(parseFloat(radius) * 1000)} m` : `${radius} km`}</span>` : ''}
             </div>
           `);
           markersLayer.addLayer(centerMarker);
@@ -400,7 +404,7 @@ export function LeafletMap({
           map.invalidateSize({ debounceMoveend: true });
           const containerSize = map.getSize();
           if (containerSize && containerSize.x > 50 && containerSize.y > 50) {
-            map.fitBounds(bounds, { padding: [25, 25], maxZoom: 16 });
+            map.fitBounds(bounds, { padding: [25, 25], maxZoom: 18 });
             pendingBoundsRef.current = null;
           } else {
             pendingBoundsRef.current = bounds;
