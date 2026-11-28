@@ -31,6 +31,7 @@ class GetExploreFeedAction
         if ($lat !== null && $lng !== null) {
             $places = Place::query()
                 ->where('is_active', true)
+                ->whereHas('images')
                 ->with(['images', 'categories', 'operatingHours'])
                 ->withinRadius($lat, $lng, 50.0)
                 ->withDistanceTo($lat, $lng)
@@ -42,6 +43,7 @@ class GetExploreFeedAction
         } else {
             $places = Place::query()
                 ->where('is_active', true)
+                ->whereHas('images')
                 ->with(['images', 'categories', 'operatingHours'])
                 ->withCount('bookmarks')
                 ->orderByDesc('bookmarks_count')
@@ -92,6 +94,7 @@ class GetExploreFeedAction
     {
         $places = Place::query()
             ->where('is_active', true)
+            ->whereHas('images')
             ->with(['images', 'categories'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')

@@ -23,6 +23,7 @@ class GetCategoryPlacesAction
             ->where('is_active', true)
             ->whereHas('categories', fn ($query) => $query->whereIn('categories.id', $categoryIds))
             ->with('images')
+            ->orderByRaw('(SELECT COUNT(*) FROM place_images WHERE place_images.place_id = places.id) > 0 DESC')
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->paginate($perPage);

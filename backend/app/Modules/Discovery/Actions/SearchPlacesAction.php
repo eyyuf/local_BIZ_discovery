@@ -90,6 +90,13 @@ class SearchPlacesAction
             });
         }
 
+        if (!empty($filters['has_photos'])) {
+            $query->whereHas('images');
+        }
+
+        // Always prioritize places with real authentic photography
+        $query->orderByRaw('(SELECT COUNT(*) FROM place_images WHERE place_images.place_id = places.id) > 0 DESC');
+
         $sortBy = $filters['sort_by'] ?? 'newest';
 
         if ($sortBy === 'distance' && $hasCoords) {

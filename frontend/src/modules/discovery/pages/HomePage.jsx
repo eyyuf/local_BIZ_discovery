@@ -7,6 +7,7 @@ import { LatestSection } from '../components/LatestSection';
 import { PersonalizedRadar } from '../components/PersonalizedRadar';
 import { TopRatedSection } from '../components/TopRatedSection';
 import { getOperatingStatus } from '@/shared/utils/operatingHours';
+import { hasRealPhotos } from '@/shared/utils/placeImages';
 
 export function HomePage() {
   const [searchParams] = useSearchParams();
@@ -27,20 +28,20 @@ export function HomePage() {
 
         setExploreSections(sections || []);
 
-        const popular = sections.find((s) => s.key === 'nearby_popular')?.places || [];
-        const additions = sections.find((s) => s.key === 'new_additions')?.places || [];
+        const popular = (sections.find((s) => s.key === 'nearby_popular')?.places || []).filter(hasRealPhotos);
+        const additions = (sections.find((s) => s.key === 'new_additions')?.places || []).filter(hasRealPhotos);
 
-        // Combine unique places
+        // Combine unique places that strictly have authentic photography
         const combinedMap = new Map();
         [...popular, ...additions].forEach((p) => {
-          if (p && p.slug && !combinedMap.has(p.slug)) {
+          if (p && p.slug && !combinedMap.has(p.slug) && hasRealPhotos(p)) {
             combinedMap.set(p.slug, p);
           }
         });
         const combined = Array.from(combinedMap.values());
         setAllPlaces(combined);
 
-        // Select top real place from explore feed for the hero spotlight
+        // Select top real place with authentic photography for hero spotlight
         const featuredSpot = popular[0] || additions[0] || combined[0] || null;
         setHeroPlace(featuredSpot);
       } catch (err) {
