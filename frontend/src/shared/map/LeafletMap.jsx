@@ -115,7 +115,63 @@ function createCenterRadarIcon() {
 }
 
 /**
- * High-performance CARTO Basemaps Leaflet integration.
+ * Available Mapbox Styles for instant one-click switching
+ */
+export const MAP_STYLES = [
+  { id: 'mapbox/streets-v12', label: 'Streets' },
+  { id: 'mapbox/dark-v11', label: 'Dark' },
+  { id: 'mapbox/satellite-streets-v12', label: 'Satellite' },
+  { id: 'mapbox/outdoors-v12', label: 'Outdoors' },
+];
+
+/**
+ * Creates a Mapbox or fallback CARTO tile layer with high-definition Retina support.
+ */
+function createTileLayer(styleId) {
+  const mapboxToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN;
+
+  if (mapboxToken) {
+    const stylePath = styleId && styleId.includes('/') ? styleId : `mapbox/${styleId || 'streets-v12'}`;
+    const tileUrl = `https://api.mapbox.com/styles/v1/${stylePath}/tiles/{z}/{x}/{y}{r}?access_token=${encodeURIComponent(
+      mapboxToken
+    )}`;
+
+    return L.tileLayer(tileUrl, {
+      tileSize: 512,
+      zoomOffset: -1,
+      maxZoom: 22,
+      maxNativeZoom: 19,
+      detectRetina: true,
+      className: 'mapbox-tiles',
+      attribution:
+        '&copy; <a href="https://www.mapbox.com/about/maps/" target="_blank" rel="noopener noreferrer">Mapbox</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
+    });
+  }
+
+  // Fallback to CARTO Voyager Basemap
+  const rawTileUrl =
+    import.meta.env.VITE_CARTO_RASTER_URL ||
+    'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+
+  const cartoKey = import.meta.env.VITE_CARTO_API_KEY;
+  let tileUrl = rawTileUrl;
+  if (cartoKey && cartoKey !== 'cb1_54qm_1_96ad4b00c2f947be345c198e' && !tileUrl.includes('key=')) {
+    tileUrl += (tileUrl.includes('?') ? '&' : '?') + `key=${encodeURIComponent(cartoKey)}`;
+  }
+
+  return L.tileLayer(tileUrl, {
+    maxZoom: 20,
+    maxNativeZoom: 18,
+    subdomains: 'abcd',
+    detectRetina: true,
+    className: 'carto-voyager-tiles',
+    attribution:
+      '&copy; <a href="https://carto.com/" target="_blank" rel="noopener noreferrer">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
+  });
+}
+
+/**
+ * High-performance Mapbox & Leaflet integration.
  * Supports single place coordinates or discovery/nearby multi-place numbered markers.
  */
 export function LeafletMap({
@@ -132,14 +188,44 @@ export function LeafletMap({
   draggableMarker = false,
   onLocationSelect = null,
   className = '',
+  mapStyle = null,
+  showStyleSwitcher = true,
 }) {
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
+  const tileLayerRef = useRef(null);
   const markersLayerRef = useRef(null);
   const markersMapRef = useRef(new Map());
   const pendingBoundsRef = useRef(null);
   const prevSelectedIdRef = useRef(null);
   const [mapError, setMapError] = useState(false);
+  const [currentStyle, setCurrentStyle] = useState(() => {
+    return mapStyle || import.meta.env.VITE_MAPBOX_STYLE || 'mapbox/streets-v12';
+  });
+
+  // Sync external style prop changes
+  useEffect(() => {
+    if (mapStyle) {
+      setCurrentStyle(mapStyle);
+    }
+  }, [mapStyle]);
+
+  // Handle dynamic map style switching on active map instance
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+    }
+
+    const newLayer = createTileLayer(currentStyle);
+    newLayer.on('tileerror', (error) => {
+      console.warn('Map tile loading issue:', error);
+    });
+    newLayer.addTo(map);
+    tileLayerRef.current = newLayer;
+  }, [currentStyle]);
 
   // Validate coordinates
   const validCenterLat = !isNaN(parseFloat(lat)) ? parseFloat(lat) : 9.0225;
@@ -147,7 +233,7 @@ export function LeafletMap({
 
   // Validate zoom level
   const validZoom = !isNaN(parseInt(zoom, 10))
-    ? Math.max(1, Math.min(19, parseInt(zoom, 10)))
+    ? Math.max(1, Math.min(22, parseInt(zoom, 10)))
     : 14;
 
   // Filter valid place markers
@@ -176,32 +262,14 @@ export function LeafletMap({
           attributionControl: true,
         });
 
-        // Configure CARTO Voyager Basemap Tile Layer with Retina (@2x) and maxNativeZoom protection
-        const rawTileUrl =
-          import.meta.env.VITE_CARTO_RASTER_URL ||
-          'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-
-        const cartoKey = import.meta.env.VITE_CARTO_API_KEY;
-        let tileUrl = rawTileUrl;
-        if (cartoKey && cartoKey !== 'cb1_54qm_1_96ad4b00c2f947be345c198e' && !tileUrl.includes('key=')) {
-          tileUrl += (tileUrl.includes('?') ? '&' : '?') + `key=${encodeURIComponent(cartoKey)}`;
-        }
-
-        const tileLayer = L.tileLayer(tileUrl, {
-          maxZoom: 20,
-          maxNativeZoom: 18,
-          subdomains: 'abcd',
-          detectRetina: true,
-          className: 'carto-voyager-tiles',
-          attribution:
-            '&copy; <a href="https://carto.com/" target="_blank" rel="noopener noreferrer">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
-        });
-
+        // Configure Mapbox or fallback tile layer with Retina (@2x)
+        const tileLayer = createTileLayer(currentStyle);
         tileLayer.on('tileerror', (error) => {
-          console.warn('CARTO tile loading issue:', error);
+          console.warn('Map tile loading issue:', error);
         });
 
         tileLayer.addTo(map);
+        tileLayerRef.current = tileLayer;
 
         // Marker layer group for high performance and zero external plugin fragility
         markersLayerRef.current = L.layerGroup().addTo(map);
@@ -459,7 +527,7 @@ export function LeafletMap({
         }
       }
     } catch (err) {
-      console.error('Failed to initialize CARTO Leaflet map', err);
+      console.error('Failed to initialize Mapbox Leaflet map', err);
       setMapError(true);
     }
 
@@ -549,7 +617,7 @@ export function LeafletMap({
       >
         <MapPin className="w-8 h-8 text-[#AAA69C]/60" />
         <p className="text-xs font-mono text-[#AAA69C]">
-          {mapError ? 'Unable to load CARTO map layer' : 'Map coordinates unavailable for this spot'}
+          {mapError ? 'Unable to load Mapbox map layer' : 'Map coordinates unavailable for this spot'}
         </p>
       </div>
     );
@@ -558,7 +626,11 @@ export function LeafletMap({
   return (
     <>
       <style>{`
-        /* Subtle contrast and saturation boost on CARTO Voyager tiles */
+        /* Mapbox modern tile styling */
+        .mapbox-tiles {
+          filter: contrast(1.02) saturate(1.05);
+        }
+        /* Fallback CARTO Voyager tiles */
         .carto-voyager-tiles {
           filter: contrast(1.06) saturate(1.12);
         }
@@ -622,9 +694,39 @@ export function LeafletMap({
         }
       `}</style>
       <div
-        ref={mapContainerRef}
-        className={`w-full h-full min-h-[280px] sm:min-h-[340px] rounded-2xl overflow-hidden bg-[#16161A] border border-white/10 relative z-10 shadow-lg ${className}`}
-      />
+        className={`relative w-full h-full min-h-[280px] sm:min-h-[340px] rounded-2xl overflow-hidden bg-[#16161A] border border-white/10 shadow-lg ${className}`}
+      >
+        {showStyleSwitcher && (
+          <div
+            className="absolute top-3 right-3 z-[1000] bg-[#16161A]/90 backdrop-blur-md border border-white/15 rounded-xl p-1 shadow-2xl flex items-center gap-1"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {MAP_STYLES.map((style) => (
+              <button
+                key={style.id}
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setCurrentStyle(style.id);
+                }}
+                className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-all ${
+                  currentStyle === style.id
+                    ? 'bg-white text-black shadow-md'
+                    : 'text-[#AAA69C] hover:text-white hover:bg-white/10'
+                }`}
+                title={`Switch to ${style.label} map`}
+              >
+                {style.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <div
+          ref={mapContainerRef}
+          className="w-full h-full absolute inset-0 z-10"
+        />
+      </div>
     </>
   );
 }

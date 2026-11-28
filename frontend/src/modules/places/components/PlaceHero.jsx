@@ -106,7 +106,7 @@ export function PlaceHero({
         className="relative w-full h-full object-cover object-center transition-all duration-700 ease-out z-10"
         loading="eager"
         decoding="async"
-        fetchPriority="high"
+        fetchpriority="high"
         onError={(e) => {
           e.currentTarget.onerror = null;
           e.currentTarget.src = PLACE_PLACEHOLDER;
