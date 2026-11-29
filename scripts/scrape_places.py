@@ -29,8 +29,8 @@ except ImportError:
     sys.exit(1)
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STORAGE_DIR = os.path.join(BASE_DIR, "backend", "storage", "app")
-STORAGE_JSON_PATH = os.path.join(STORAGE_DIR, "scraped_places.json")
+DATA_DIR = os.path.join(BASE_DIR, "backend", "database", "data")
+STORAGE_JSON_PATH = os.path.join(DATA_DIR, "scraped_places.json")
 
 PRESETS = {
     "bole_cafes": "cafes and coffee shops in Bole Addis Ababa",

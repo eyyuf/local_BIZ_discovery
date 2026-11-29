@@ -19,7 +19,11 @@ class ImportScrapedPlacesCommand extends Command
 
     public function handle(): int
     {
-        $filePath = $this->argument('file') ?: storage_path('app/scraped_places.json');
+        $defaultPath = file_exists(database_path('data/scraped_places.json'))
+            ? database_path('data/scraped_places.json')
+            : storage_path('app/scraped_places.json');
+
+        $filePath = $this->argument('file') ?: $defaultPath;
 
         if (!file_exists($filePath)) {
             $this->error("File not found at: {$filePath}");
@@ -113,16 +117,19 @@ class ImportScrapedPlacesCommand extends Command
             }
 
             // 7. Find existing or create new Place
-            $existing = Place::where('name', $title)
-                ->whereBetween('latitude', [$lat - 0.0005, $lat + 0.0005])
-                ->whereBetween('longitude', [$lng - 0.0005, $lng + 0.0005])
-                ->first();
+            $existing = Place::where('slug', $slug)->first()
+                ?? Place::where('name', $title)
+                    ->whereBetween('latitude', [$lat - 0.0005, $lat + 0.0005])
+                    ->whereBetween('longitude', [$lng - 0.0005, $lng + 0.0005])
+                    ->first();
 
             $isNew = false;
             if (!$existing) {
                 $existing = new Place();
                 $existing->slug = $slug;
                 $existing->user_id = $systemUser->id;
+                $existing->is_verified = false; // Unclaimed spot, ready for real owner verification!
+                $existing->verification_status = 'unverified';
                 $isNew = true;
             }
 
@@ -134,8 +141,6 @@ class ImportScrapedPlacesCommand extends Command
             $existing->phone = $phone;
             $existing->website = $website;
             $existing->is_active = true;
-            $existing->is_verified = false; // Unclaimed spot, ready for real owner verification!
-            $existing->verification_status = 'unverified';
             $existing->save();
 
             // 8. Attach Category
