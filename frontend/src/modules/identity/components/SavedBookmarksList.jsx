@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import identityApi from '../api/identityApi';
-import { useBookmarks } from '@/modules/bookmarks';
+import { useBookmarks } from '@/modules/bookmarks/context/BookmarkContext';
 import { Bookmark, MapPin, Trash2, Store, Star } from 'lucide-react';
 import { getPlacePrimaryPhoto, PLACE_PLACEHOLDER } from '@/shared/utils/placeImages';
 

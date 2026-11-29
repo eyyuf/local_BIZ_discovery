@@ -57,7 +57,7 @@ export function PlaceDetailPage() {
         if (!isMounted) return;
 
         setPlace(data);
-        const venuePhotos = getPlacePhotos(data);
+        const venuePhotos = getPlacePhotos(data, { size: 'detail', width: 1600 });
         setPhotos(venuePhotos);
         setActivePhotoIndex(0);
 

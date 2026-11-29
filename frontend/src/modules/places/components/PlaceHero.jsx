@@ -103,10 +103,12 @@ export function PlaceHero({
       <img
         src={currentPhoto}
         alt={place?.name || 'Place atmosphere'}
+        width="1600"
+        height="640"
         className="relative w-full h-full object-cover object-center transition-all duration-700 ease-out z-10"
         loading="eager"
         decoding="async"
-        fetchpriority="high"
+        fetchPriority="high"
         onError={(e) => {
           e.currentTarget.onerror = null;
           e.currentTarget.src = PLACE_PLACEHOLDER;

@@ -1,9 +1,9 @@
 import React, { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, ChevronLeft } from 'lucide-react';
-import { PlaceCard } from '@/modules/places/components/PlaceCard';
+import { PlaceCard, PlaceCardSkeleton } from '@/modules/places/components/PlaceCard';
 
-export function TopRatedSection({ places = [] }) {
+export function TopRatedSection({ places = [], isLoading = false }) {
   const [activeCategory, setActiveCategory] = useState('all');
   const scrollContainerRef = useRef(null);
 
@@ -71,7 +71,7 @@ export function TopRatedSection({ places = [] }) {
     return true;
   });
 
-  if (places.length === 0) {
+  if (!isLoading && places.length === 0) {
     return null;
   }
 
@@ -129,14 +129,22 @@ export function TopRatedSection({ places = [] }) {
       </div>
 
       {/* Place Cards Horizontal Carousel */}
-      {filteredPlaces.length === 0 ? (
+      {isLoading ? (
+        <div className="flex items-stretch gap-5 overflow-x-auto no-scrollbar pb-4 pt-1 min-h-[350px]">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={`top-rated-skel-${i}`} className="w-[280px] sm:w-[310px] shrink-0">
+              <PlaceCardSkeleton />
+            </div>
+          ))}
+        </div>
+      ) : filteredPlaces.length === 0 ? (
         <div className="py-8 px-4 rounded-2xl border border-white/[0.06] bg-[#151518]/50 text-center text-xs text-[#AAA69C]">
           No spots found in this category yet.
         </div>
       ) : (
         <div
           ref={scrollContainerRef}
-          className="flex items-stretch gap-5 overflow-x-auto no-scrollbar scroll-smooth pb-4 pt-1"
+          className="flex items-stretch gap-5 overflow-x-auto no-scrollbar scroll-smooth pb-4 pt-1 min-h-[350px]"
         >
           {filteredPlaces.map((place) => (
             <div key={place.id || place.slug} className="w-[280px] sm:w-[310px] shrink-0">

@@ -1,24 +1,8 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Outlet } from 'react-router-dom';
-import { AuthProvider } from '@/modules/identity';
-import {
-  LoginPage,
-  RegisterPage,
-  ForgotPasswordPage,
-  ResetPasswordPage,
-  ProfilePage,
-  OAuthCallbackPage,
-  BusinessCreatePage,
-  BusinessDashboardPage,
-  AdminDashboardPage,
-} from '@/modules/identity';
+import { AuthProvider } from '@/modules/identity/context/AuthContext';
 import { HomePage } from '@/modules/discovery/pages/HomePage';
-import { SearchPage } from '@/modules/discovery/pages/SearchPage';
-import { NearbyPage } from '@/modules/discovery/pages/NearbyPage';
-import { PlaceDetailPage } from '@/modules/places/pages/PlaceDetailPage';
-import { SavedPlacesPage, BookmarkProvider } from '@/modules/bookmarks';
-import { DealsFeedPage } from '@/modules/social';
-import { NotFoundPage } from '@/shared/pages/NotFoundPage';
+import { BookmarkProvider } from '@/modules/bookmarks/context/BookmarkContext';
 import { Navbar } from '@/shared/components/Navbar';
 import { Footer } from '@/shared/components/Footer';
 import { MobileBottomNav } from '@/shared/components/MobileBottomNav';
@@ -26,6 +10,54 @@ import { ProtectedRoute } from '@/shared/components/ProtectedRoute';
 import { AdminRoute } from '@/shared/components/AdminRoute';
 import { ScrollToTop } from '@/shared/components/ScrollToTop';
 import { ErrorBoundary } from '@/shared/components/ErrorBoundary';
+
+// Lazy-loaded routes to minimize initial bundle size and optimize FCP/LCP
+const SearchPage = lazy(() =>
+  import('@/modules/discovery/pages/SearchPage').then((m) => ({ default: m.SearchPage }))
+);
+const NearbyPage = lazy(() =>
+  import('@/modules/discovery/pages/NearbyPage').then((m) => ({ default: m.NearbyPage }))
+);
+const PlaceDetailPage = lazy(() =>
+  import('@/modules/places/pages/PlaceDetailPage').then((m) => ({ default: m.PlaceDetailPage }))
+);
+const DealsFeedPage = lazy(() =>
+  import('@/modules/social/pages/DealsFeedPage').then((m) => ({ default: m.DealsFeedPage }))
+);
+const SavedPlacesPage = lazy(() =>
+  import('@/modules/bookmarks/pages/SavedPlacesPage').then((m) => ({ default: m.SavedPlacesPage }))
+);
+const NotFoundPage = lazy(() =>
+  import('@/shared/pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
+);
+
+const LoginPage = lazy(() => import('@/modules/identity/pages/LoginPage'));
+const RegisterPage = lazy(() => import('@/modules/identity/pages/RegisterPage'));
+const ForgotPasswordPage = lazy(() => import('@/modules/identity/pages/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('@/modules/identity/pages/ResetPasswordPage'));
+const ProfilePage = lazy(() => import('@/modules/identity/pages/ProfilePage'));
+const OAuthCallbackPage = lazy(() => import('@/modules/identity/pages/OAuthCallbackPage'));
+const BusinessCreatePage = lazy(() =>
+  import('@/modules/identity/pages/BusinessCreatePage').then((m) => ({ default: m.BusinessCreatePage }))
+);
+const BusinessDashboardPage = lazy(() =>
+  import('@/modules/identity/pages/BusinessDashboardPage').then((m) => ({ default: m.BusinessDashboardPage }))
+);
+const AdminDashboardPage = lazy(() =>
+  import('@/modules/identity/pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
+);
+
+/**
+ * Route Transition Fallback (minimal dark obsidian spinner)
+ */
+function RouteLoadingFallback() {
+  return (
+    <div className="min-h-[50vh] flex flex-col items-center justify-center text-[#AAA69C]" aria-live="polite">
+      <div className="w-8 h-8 border-2 border-white/20 border-t-white rounded-full animate-spin mb-3" />
+      <span className="text-xs font-mono text-[#AAA69C]/60">Loading spot...</span>
+    </div>
+  );
+}
 
 /**
  * Public Layout Wrapper
@@ -39,7 +71,9 @@ function PublicLayout() {
         <Navbar />
         <main className="flex-1 pb-16 md:pb-0">
           <ErrorBoundary>
-            <Outlet />
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <Outlet />
+            </Suspense>
           </ErrorBoundary>
         </main>
         <Footer />
@@ -128,7 +162,9 @@ export function App() {
               path="/admin"
               element={
                 <AdminRoute>
-                  <AdminDashboardPage />
+                  <Suspense fallback={<RouteLoadingFallback />}>
+                    <AdminDashboardPage />
+                  </Suspense>
                 </AdminRoute>
               }
             />
@@ -136,7 +172,9 @@ export function App() {
               path="/admin/verifications"
               element={
                 <AdminRoute>
-                  <AdminDashboardPage />
+                  <Suspense fallback={<RouteLoadingFallback />}>
+                    <AdminDashboardPage />
+                  </Suspense>
                 </AdminRoute>
               }
             />

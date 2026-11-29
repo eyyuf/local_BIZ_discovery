@@ -12,17 +12,17 @@
 export function getOptimizedImageUrl(url, options = {}) {
   if (!url || typeof url !== 'string') return url;
 
-  // 1. Google Places / Maps Usercontent Photos (Ultra-HD resolution)
+  // 1. Google Places / Maps Usercontent Photos (Ultra-HD resolution or sized)
   if (url.includes('googleusercontent.com') || url.includes('ggpht.com')) {
-    const width = options.width || 1600;
-    // Replace small thumbnails (=w408-..., =s400, etc.) with requested HD master width
+    const width = options.width || 600;
+    // Replace small thumbnails (=w408-..., =s400, etc.) with requested width
     return url.replace(/=(w\d+.*|s\d+.*)$/, `=w${width}-k-no`);
   }
 
   // 2. Unsplash Photography (High resolution and quality)
   if (url.includes('images.unsplash.com')) {
-    const width = options.width || 1600;
-    const quality = options.quality === 'auto' ? 85 : (options.quality || 85);
+    const width = options.width || 600;
+    const quality = options.quality === 'auto' ? 80 : (options.quality || 80);
     let optimized = url;
     if (/w=\d+/.test(optimized)) {
       optimized = optimized.replace(/w=\d+/, `w=${width}`);

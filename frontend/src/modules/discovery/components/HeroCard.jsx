@@ -12,7 +12,7 @@ export function HeroCard({ place }) {
   const heroLocation = hasPlace
     ? (place.address?.split(',')?.slice(-2)?.join(',')?.trim() || place.address || 'Ethiopia')
     : 'Restaurants, cafes, bakeries & dining spots';
-  const bgImage = hasPlace ? getPlacePrimaryPhoto(place) : '/assets/place-placeholder.svg';
+  const bgImage = hasPlace ? getPlacePrimaryPhoto(place, { size: 'hero', width: 1600 }) : '/assets/place-placeholder.svg';
 
   return (
     <div className="relative w-full min-h-[520px] sm:min-h-[580px] lg:min-h-[640px] flex flex-col justify-end overflow-hidden bg-[#0D0D0C] select-none border-none">
@@ -20,6 +20,10 @@ export function HeroCard({ place }) {
       <img
         src={bgImage}
         alt={heroName}
+        width="1600"
+        height="640"
+        fetchPriority="high"
+        decoding="async"
         className="absolute inset-0 w-full h-full object-cover object-[center_35%] pointer-events-none transform scale-100 hover:scale-105 transition-transform duration-1000 ease-out opacity-90"
         loading="eager"
         onError={(e) => {
@@ -34,13 +38,19 @@ export function HeroCard({ place }) {
 
       {/* Hero Headline, Location, and Action at the bottom */}
       <div className="pb-12 sm:pb-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full relative z-20 space-y-4">
-        {hasPlace && (
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/60 border border-white/20 text-[11px] font-mono uppercase tracking-wider text-[#F5B301] backdrop-blur-md">
-            <span>Featured Spotlight</span>
-          </div>
-        )}
+        <div className="min-h-[28px] flex items-center">
+          {hasPlace ? (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/60 border border-white/20 text-[11px] font-mono uppercase tracking-wider text-[#F5B301] backdrop-blur-md">
+              <span>Featured Spotlight</span>
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/40 border border-white/10 text-[11px] font-mono uppercase tracking-wider text-[#AAA69C]/80 backdrop-blur-md">
+              <span>Featured Spotlight</span>
+            </div>
+          )}
+        </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 min-h-[44px] sm:min-h-[60px] lg:min-h-[72px]">
           <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-tight text-border-letters font-display max-w-3xl">
             {heroName}
           </h1>

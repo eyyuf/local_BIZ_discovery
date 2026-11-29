@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
-import { PlaceCard } from '@/modules/places/components/PlaceCard';
+import { PlaceCard, PlaceCardSkeleton } from '@/modules/places/components/PlaceCard';
 
-export function TrendingSection({ places = [] }) {
+export function TrendingSection({ places = [], isLoading = false }) {
   const [timeRange, setTimeRange] = useState('Day');
 
   // Top 5 trending from explore feed
   const rankedPlaces = places.slice(0, 5);
 
-  if (rankedPlaces.length === 0) {
+  if (!isLoading && rankedPlaces.length === 0) {
     return null;
   }
 
@@ -54,14 +54,18 @@ export function TrendingSection({ places = [] }) {
       </div>
 
       {/* 5 Ranked Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
-        {rankedPlaces.map((place, index) => (
-          <PlaceCard
-            key={place.id || place.slug}
-            place={place}
-            rank={index + 1}
-          />
-        ))}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5 min-h-[350px]">
+        {isLoading
+          ? [1, 2, 3, 4, 5].map((rank) => (
+              <PlaceCardSkeleton key={`trending-skel-${rank}`} rank={rank} />
+            ))
+          : rankedPlaces.map((place, index) => (
+              <PlaceCard
+                key={place.id || place.slug}
+                place={place}
+                rank={index + 1}
+              />
+            ))}
       </div>
     </section>
   );

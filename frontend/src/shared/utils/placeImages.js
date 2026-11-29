@@ -45,10 +45,21 @@ export function hasRealPhotos(place) {
  * If no authentic images exist, returns the clean neutral placeholder.
  *
  * @param {string|Object} placeOrSlug - Place object or image URL/slug
+ * @param {Object} [options] - Image transformation options (width, height, size, quality, format)
  * @returns {string[]} Array of real image URLs
  */
-export function getPlacePhotos(placeOrSlug) {
+export function getPlacePhotos(placeOrSlug, options = {}) {
   if (!placeOrSlug) return [PLACE_PLACEHOLDER];
+
+  // Default width: 1600 for hero/detail, 600 for cards/listings
+  const targetWidth = options.width || (options.size === 'hero' || options.size === 'detail' ? 1600 : 600);
+  const transformOptions = {
+    quality: 'auto',
+    format: 'auto',
+    crop: 'fill',
+    ...options,
+    width: targetWidth,
+  };
 
   let uploadedImages = [];
   let coverImage = null;
@@ -64,7 +75,7 @@ export function getPlacePhotos(placeOrSlug) {
       placeOrSlug.startsWith('/') ||
       placeOrSlug.startsWith('data:')
     ) {
-      return [getOptimizedImageUrl(placeOrSlug, { width: 1600, quality: 'auto', format: 'auto' })];
+      return [getOptimizedImageUrl(placeOrSlug, transformOptions)];
     }
     return [PLACE_PLACEHOLDER];
   }
@@ -87,9 +98,9 @@ export function getPlacePhotos(placeOrSlug) {
           !rawUrl.startsWith('/') &&
           !rawUrl.startsWith('data:')
         ) {
-          return `https://res.cloudinary.com/dyz25jsiq/image/upload/${rawUrl}`;
+          return getOptimizedImageUrl(`https://res.cloudinary.com/dyz25jsiq/image/upload/${rawUrl}`, transformOptions);
         }
-        return getOptimizedImageUrl(rawUrl, { width: 1600, quality: 'auto', format: 'auto' });
+        return getOptimizedImageUrl(rawUrl, transformOptions);
       })
       .filter(Boolean);
 
@@ -100,7 +111,7 @@ export function getPlacePhotos(placeOrSlug) {
 
   // 2. If a single cover_image was provided on the place
   if (coverImage && typeof coverImage === 'string') {
-    const optimized = getOptimizedImageUrl(coverImage, { width: 1600, quality: 'auto', format: 'auto' });
+    const optimized = getOptimizedImageUrl(coverImage, transformOptions);
     if (optimized) {
       return [optimized];
     }
@@ -112,8 +123,12 @@ export function getPlacePhotos(placeOrSlug) {
 
 /**
  * Convenience helper to get the primary photo for a place.
+ *
+ * @param {string|Object} placeOrSlug
+ * @param {Object} [options]
+ * @returns {string}
  */
-export function getPlacePrimaryPhoto(placeOrSlug) {
-  const photos = getPlacePhotos(placeOrSlug);
+export function getPlacePrimaryPhoto(placeOrSlug, options = {}) {
+  const photos = getPlacePhotos(placeOrSlug, options);
   return photos[0] || PLACE_PLACEHOLDER;
 }

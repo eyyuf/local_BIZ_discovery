@@ -8,7 +8,7 @@ import { getOperatingStatus } from '@/shared/utils/operatingHours';
 import { VerifiedBadge } from '@/shared/components/VerifiedBadge';
 
 export function PlaceCard({ place, rank = null, className = '' }) {
-  const photos = getPlacePhotos(place);
+  const photos = getPlacePhotos(place, { size: 'card', width: 600 });
   const [photoIndex, setPhotoIndex] = useState(0);
   const totalPhotos = photos.length > 0 ? photos.length : 1;
 
@@ -92,8 +92,11 @@ export function PlaceCard({ place, rank = null, className = '' }) {
           <img
             src={photos[photoIndex] || photos[0]}
             alt={place?.name || 'Local Spot'}
+            width="400"
+            height="300"
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             loading="lazy"
+            decoding="async"
             onError={(e) => {
               e.currentTarget.onerror = null;
               e.currentTarget.src = PLACE_PLACEHOLDER;
@@ -226,6 +229,42 @@ export function PlaceCard({ place, rank = null, className = '' }) {
         </div>
       </div>
     </Link>
+  );
+}
+
+export function PlaceCardSkeleton({ rank = null, className = '' }) {
+  return (
+    <div
+      className={`h-full bg-[#151518] border border-white/[0.08] rounded-2xl overflow-hidden flex flex-col animate-pulse ${className}`}
+      aria-hidden="true"
+    >
+      {/* 1. Image Container Placeholder (exact aspect 4/3) */}
+      <div className="relative aspect-[4/3] w-full bg-[#1D1C19]">
+        {rank !== null && (
+          <div className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-xl bg-black/75 border border-white/20 text-xs font-black flex items-center gap-1">
+            <span className="text-[#F5B301]">#{rank}</span>
+          </div>
+        )}
+      </div>
+
+      {/* 2. Structured Text Block Placeholder */}
+      <div className="p-4 flex-1 flex flex-col justify-between space-y-2.5">
+        <div className="space-y-2">
+          {/* Line 1: Place Name */}
+          <div className="h-5 bg-white/10 rounded-md w-3/4" />
+          {/* Line 2: Rating */}
+          <div className="h-4 bg-white/5 rounded-md w-1/2" />
+          {/* Line 3: Category */}
+          <div className="h-4 bg-white/5 rounded-full w-1/3" />
+        </div>
+
+        {/* Line 4: Clean Highlight / Snippet */}
+        <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between">
+          <div className="h-3.5 bg-white/5 rounded w-1/2" />
+          <div className="h-3.5 bg-white/10 rounded w-10" />
+        </div>
+      </div>
+    </div>
   );
 }
 

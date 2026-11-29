@@ -136,16 +136,16 @@ export function HomePage() {
       {/* 2. Main Discovery Content Container */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12 sm:space-y-16 mt-8 sm:mt-12 relative z-20">
         {/* Trending Movement: Ranked 1–5 spots */}
-        <TrendingSection places={trendingPlaces} />
+        <TrendingSection places={trendingPlaces} isLoading={isLoading} />
 
         {/* Latest Movement: Horizontal carousel with category filters */}
-        <LatestSection places={latestPlaces} />
+        <LatestSection places={latestPlaces} isLoading={isLoading} />
 
         {/* Personalized Radar Movement: Curated taste banner */}
         <PersonalizedRadar />
 
         {/* Top Rated Movement: Carousel */}
-        <TopRatedSection places={trendingPlaces} />
+        <TopRatedSection places={trendingPlaces} isLoading={isLoading} />
       </div>
     </div>
   );
