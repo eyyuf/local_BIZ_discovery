@@ -18,6 +18,9 @@ class ResetPasswordAction
                 'locked_at' => null,
             ])->save();
 
+            // Revoke all previously issued Sanctum tokens after a credential reset.
+            $user->tokens()->delete();
+
             $throttleKey = Str::transliterate(Str::lower($user->email) . '|' . request()->ip());
             RateLimiter::clear($throttleKey);
         });
