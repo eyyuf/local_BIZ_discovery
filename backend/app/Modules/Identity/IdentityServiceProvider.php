@@ -20,8 +20,10 @@ class IdentityServiceProvider extends ServiceProvider
         $this->loadRoutesFrom(__DIR__.'/Routes/api.php');
 
         ResetPassword::createUrlUsing(function ($notifiable, string $token) {
-            $frontendUrl = env('FRONTEND_URL', 'http://localhost:5173');
-            return "{$frontendUrl}/reset-password?token={$token}&email={$notifiable->getEmailForPasswordReset()}";
+            $frontendUrl = rtrim((string) config('app.frontend_url', 'http://localhost:5173'), '/');
+            $email = urlencode((string) $notifiable->getEmailForPasswordReset());
+
+            return "{$frontendUrl}/reset-password?token={$token}&email={$email}";
         });
     }
 }

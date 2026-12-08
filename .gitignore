@@ -14,7 +14,7 @@ Thumbs.db
 
 # Dependencies
 node_modules/
-vendor/
+/vendor/
 dist/
 frontend/dist/
 

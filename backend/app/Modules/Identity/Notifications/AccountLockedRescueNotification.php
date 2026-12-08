@@ -18,7 +18,7 @@ class AccountLockedRescueNotification extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        $frontendUrl = env('FRONTEND_URL', 'http://localhost:5173');
+        $frontendUrl = rtrim((string) config('app.frontend_url', 'http://localhost:5173'), '/');
 
         $magicUrl = URL::temporarySignedRoute(
             'auth.magic-login',

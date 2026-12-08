@@ -11,12 +11,13 @@ class SendPasswordResetLinkAction
     {
         $status = Password::sendResetLink($data);
 
-        if ($status !== Password::RESET_LINK_SENT) {
-            throw ValidationException::withMessages([
-                'email' => [__($status)],
-            ]);
+        // Return the same response for both existing and unknown emails to prevent user enumeration.
+        if ($status === Password::RESET_LINK_SENT || $status === Password::INVALID_USER) {
+            return 'If an account exists with this email, a password reset link has been sent.';
         }
 
-        return __($status);
+        throw ValidationException::withMessages([
+            'email' => [__($status)],
+        ]);
     }
 }

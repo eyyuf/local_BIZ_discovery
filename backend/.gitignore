@@ -67,3 +67,4 @@ Homestead.yaml
 tests/
 !tests/Unit/OperatingHoursStatusTest.php
 !tests/Feature/OperatingHoursFeatureTest.php
+!tests/Feature/PasswordResetTest.php
