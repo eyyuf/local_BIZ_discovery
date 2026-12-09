@@ -25,6 +25,9 @@ frontend/.vite/
 # Frontend production build
 frontend/dist/
 
+# Vercel CLI link metadata
+.vercel/
+
 # Dependencies
 frontend/node_modules/
 
