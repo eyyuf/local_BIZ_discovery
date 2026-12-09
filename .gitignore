@@ -34,4 +34,4 @@ backend/vendor/
 # Laravel runtime files
 backend/storage/*.key
 backend/storage/logs/
-backend/bootstrap/cache/
+backend/bootstrap/cache/*.php

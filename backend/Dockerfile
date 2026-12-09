@@ -24,8 +24,9 @@ RUN composer install --no-interaction --no-scripts --prefer-dist
 
 COPY . .
 
-RUN composer dump-autoload --optimize \
-    && chmod -R 775 storage bootstrap/cache
+RUN mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs \
+    && chmod -R 775 storage bootstrap/cache \
+    && composer dump-autoload --optimize
 
 EXPOSE 8000
 
