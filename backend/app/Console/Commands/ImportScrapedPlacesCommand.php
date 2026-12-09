@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Modules\Discovery\Models\Category;
+use App\Modules\Identity\Models\User;
 use App\Modules\Place\Models\OperatingHour;
 use App\Modules\Place\Models\Place;
 use App\Modules\Place\Models\PlaceImage;
@@ -43,7 +44,7 @@ class ImportScrapedPlacesCommand extends Command
         $categories = $this->setupCategories();
 
         // Ensure system curator user exists as placeholder owner for unclaimed scraped places
-        $systemUser = \App\Modules\Identity\Models\User::firstOrCreate(
+        $systemUser = User::firstOrCreate(
             ['email' => 'curator@maed.et'],
             [
                 'name'              => "Ma'ed Directory Curator",
@@ -53,62 +54,61 @@ class ImportScrapedPlacesCommand extends Command
             ]
         );
 
+        // Preload existing places into memory to eliminate N+1 lookups on remote databases
+        $existingPlaces = Place::all(['id', 'slug', 'name', 'latitude', 'longitude']);
+        $existingBySlug = [];
+        $existingByName = [];
+        foreach ($existingPlaces as $place) {
+            $existingBySlug[$place->slug] = $place;
+            $existingByName[$place->name][] = $place;
+        }
+
+        $now = now()->toDateTimeString();
         $imported = 0;
         $updated = 0;
         $skipped = 0;
 
-        $bar = $this->output->createProgressBar(count($items));
-        $bar->start();
+        $placeRowsBySlug = [];
+        $metaBySlug = [];
 
         foreach ($items as $item) {
-            // 1. Skip permanently closed places
             if (!empty($item['permanentlyClosed'])) {
                 $skipped++;
-                $bar->advance();
                 continue;
             }
 
-            // 2. Validate coordinates
             $lat = isset($item['location']['lat']) ? (float)$item['location']['lat'] : null;
             $lng = isset($item['location']['lng']) ? (float)$item['location']['lng'] : null;
 
             if ($lat === null || $lng === null || $lat < 3.0 || $lat > 15.0 || $lng < 33.0 || $lng > 48.0) {
-                // Invalid or missing coordinates
                 $skipped++;
-                $bar->advance();
                 continue;
             }
 
             $title = trim($item['title'] ?? '');
             if (empty($title)) {
                 $skipped++;
-                $bar->advance();
                 continue;
             }
 
-            // 3. Resolve category
             $categoryKey = $this->resolveCategoryKey($item);
             $targetCategory = $categories[$categoryKey] ?? $categories['restaurants'];
 
-            // 4. Construct unique slug
-            $baseSlug = Str::slug($title);
-            if (empty($baseSlug)) {
-                $baseSlug = 'spot';
-            }
+            $baseSlug = Str::slug($title) ?: 'spot';
             $slugHash = substr(md5($title . $lat . $lng), 0, 6);
             $slug = Str::limit($baseSlug, 50, '') . '-' . $slugHash;
 
-            // 5. Clean address & neighborhood
             $address = trim($item['address'] ?? '');
             if (empty($address)) {
                 $street = trim($item['street'] ?? '');
                 $address = $street ? "{$street}, Addis Ababa, Ethiopia" : 'Addis Ababa, Ethiopia';
             }
 
-            $phone = !empty($item['phone']) ? trim($item['phone']) : null;
-            $website = !empty($item['website']) && filter_var($item['website'], FILTER_VALIDATE_URL) ? $item['website'] : null;
+            $phone = !empty($item['phone']) ? Str::limit(trim($item['phone']), 250, '') : null;
+            $website = !empty($item['website']) && filter_var($item['website'], FILTER_VALIDATE_URL)
+                ? Str::limit($item['website'], 250, '')
+                : null;
 
-            // 6. Description
             $desc = $item['ownerDescription'] ?? $item['subTitle'] ?? null;
             if (empty($desc)) {
                 $neighborhood = $item['neighborhood'] ?? 'Addis Ababa';
@@ -116,72 +116,88 @@ class ImportScrapedPlacesCommand extends Command
                 $desc = "{$title} is a popular spot located in {$neighborhood}, Addis Ababa. Rated {$score} by local diners.";
             }
 
-            // 7. Find existing or create new Place
-            $existing = Place::where('slug', $slug)->first()
-                ?? Place::where('name', $title)
-                    ->whereBetween('latitude', [$lat - 0.0005, $lat + 0.0005])
-                    ->whereBetween('longitude', [$lng - 0.0005, $lng + 0.0005])
-                    ->first();
+            $matched = $this->matchExistingPlace($slug, $title, $lat, $lng, $existingBySlug, $existingByName);
+            $targetSlug = $matched ? $matched->slug : $slug;
 
-            $isNew = false;
-            if (!$existing) {
-                $existing = new Place();
-                $existing->slug = $slug;
-                $existing->user_id = $systemUser->id;
-                $existing->is_verified = false; // Unclaimed spot, ready for real owner verification!
-                $existing->verification_status = 'unverified';
-                $isNew = true;
+            if (!isset($placeRowsBySlug[$targetSlug])) {
+                if ($matched) {
+                    $updated++;
+                } else {
+                    $imported++;
+                }
             }
 
-            $existing->name = $title;
-            $existing->description = $desc;
-            $existing->address = $address;
-            $existing->latitude = $lat;
-            $existing->longitude = $lng;
-            $existing->phone = $phone;
-            $existing->website = $website;
-            $existing->is_active = true;
-            $existing->save();
+            $placeRowsBySlug[$targetSlug] = [
+                'slug'                => $targetSlug,
+                'user_id'             => $systemUser->id,
+                'name'                => Str::limit($title, 250, ''),
+                'description'         => $desc,
+                'address'             => Str::limit($address, 250, ''),
+                'latitude'            => $lat,
+                'longitude'           => $lng,
+                'phone'               => $phone,
+                'website'             => $website,
+                'is_active'           => true,
+                'is_verified'         => false,
+                'verification_status' => 'unverified',
+                'created_at'          => $now,
+                'updated_at'          => $now,
+            ];
 
-            // 8. Attach Category
-            $existing->categories()->syncWithoutDetaching([$targetCategory->id]);
-
-            // 9. Cover Image (Ensure Ultra-HD resolution for Google Photos)
             $imageUrl = $item['imageUrl'] ?? null;
             if (!empty($imageUrl) && filter_var($imageUrl, FILTER_VALIDATE_URL)) {
                 if (str_contains($imageUrl, 'googleusercontent.com') || str_contains($imageUrl, 'ggpht.com')) {
                     $imageUrl = preg_replace('/=(w\d+.*|s\d+.*)$/', '=w1600-k-no', $imageUrl);
                 }
-
-                PlaceImage::updateOrCreate(
-                    [
-                        'place_id' => $existing->id,
-                        'is_cover' => true,
-                    ],
-                    [
-                        'image_path'    => $imageUrl,
-                        'display_order' => 0,
-                    ]
-                );
-            }
-
-            // 10. Operating Hours
-            if (!empty($item['openingHours']) && is_array($item['openingHours'])) {
-                $this->importOperatingHours($existing->id, $item['openingHours']);
-            }
-
-            if ($isNew) {
-                $imported++;
             } else {
-                $updated++;
+                $imageUrl = null;
             }
 
-            $bar->advance();
+            $metaBySlug[$targetSlug] = [
+                'category_id' => $targetCategory->id,
+                'image_url'   => $imageUrl,
+                'hours'       => !empty($item['openingHours']) && is_array($item['openingHours'])
+                    ? $item['openingHours']
+                    : [],
+            ];
         }
 
-        $bar->finish();
-        $this->newLine(2);
+        $placeRows = array_values($placeRowsBySlug);
+        $this->info('Upserting ' . count($placeRows) . ' places in batches...');
 
+        foreach (array_chunk($placeRows, 300) as $chunk) {
+            Place::upsert(
+                $chunk,
+                ['slug'],
+                ['name', 'description', 'address', 'latitude', 'longitude', 'phone', 'website', 'is_active', 'updated_at']
+            );
+        }
+
+        // Populate PostGIS spatial geography points cleanly in bulk
+        $slugs = array_keys($placeRowsBySlug);
+        foreach (array_chunk($slugs, 500) as $slugChunk) {
+            $placeholders = implode(',', array_fill(0, count($slugChunk), '?'));
+            DB::statement(
+                "UPDATE places SET location = ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)::geography "
+                . "WHERE slug IN ({$placeholders}) AND latitude IS NOT NULL AND longitude IS NOT NULL",
+                $slugChunk
+            );
+        }
+
+        // Resolve place IDs for child table associations
+        $idBySlug = [];
+        foreach (array_chunk($slugs, 500) as $slugChunk) {
+            $pairs = Place::whereIn('slug', $slugChunk)->pluck('id', 'slug')->all();
+            foreach ($pairs as $s => $id) {
+                $idBySlug[$s] = (int) $id;
+            }
+        }
+
+        $this->syncCategories($idBySlug, $metaBySlug);
+        $this->syncCoverImages($idBySlug, $metaBySlug, $now);
+        $this->syncOperatingHours($idBySlug, $metaBySlug, $now);
+
+        $this->newLine();
         $this->info("================ IMPORT SUMMARY ================");
         $this->info("✓ Newly Imported: {$imported} places");
         $this->info("✓ Updated:        {$updated} places");
@@ -190,6 +206,191 @@ class ImportScrapedPlacesCommand extends Command
         $this->info("===============================================");
 
         return Command::SUCCESS;
+    }
+
+    protected function matchExistingPlace(
+        string $slug,
+        string $title,
+        float $lat,
+        float $lng,
+        array $existingBySlug,
+        array $existingByName
+    ): ?Place {
+        if (isset($existingBySlug[$slug])) {
+            return $existingBySlug[$slug];
+        }
+
+        foreach ($existingByName[$title] ?? [] as $candidate) {
+            if ($candidate->latitude === null || $candidate->longitude === null) {
+                continue;
+            }
+            if (
+                abs((float)$candidate->latitude - $lat) <= 0.0005 &&
+                abs((float)$candidate->longitude - $lng) <= 0.0005
+            ) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    protected function syncCategories(array $idBySlug, array $metaBySlug): void
+    {
+        $pivotRows = [];
+        foreach ($metaBySlug as $slug => $meta) {
+            if (!isset($idBySlug[$slug])) {
+                continue;
+            }
+            $pivotRows[] = [
+                'category_id' => $meta['category_id'],
+                'place_id'    => $idBySlug[$slug],
+            ];
+        }
+
+        foreach (array_chunk($pivotRows, 500) as $chunk) {
+            DB::table('category_place')->insertOrIgnore($chunk);
+        }
+    }
+
+    protected function syncCoverImages(array $idBySlug, array $metaBySlug, string $now): void
+    {
+        $placeIds = array_values($idBySlug);
+        $existingCovers = [];
+        foreach (array_chunk($placeIds, 500) as $idChunk) {
+            $rows = PlaceImage::where('is_cover', true)
+                ->whereIn('place_id', $idChunk)
+                ->get(['id', 'place_id', 'image_path']);
+            foreach ($rows as $row) {
+                $existingCovers[(int)$row->place_id] = $row;
+            }
+        }
+
+        $imagesToInsert = [];
+        foreach ($metaBySlug as $slug => $meta) {
+            if (empty($meta['image_url']) || !isset($idBySlug[$slug])) {
+                continue;
+            }
+
+            $placeId = $idBySlug[$slug];
+            if (isset($existingCovers[$placeId])) {
+                if ($existingCovers[$placeId]->image_path !== $meta['image_url']) {
+                    PlaceImage::where('id', $existingCovers[$placeId]->id)->update([
+                        'image_path' => $meta['image_url'],
+                        'updated_at' => $now,
+                    ]);
+                }
+                continue;
+            }
+
+            $imagesToInsert[] = [
+                'place_id'      => $placeId,
+                'image_path'    => $meta['image_url'],
+                'is_cover'      => true,
+                'display_order' => 0,
+                'created_at'    => $now,
+                'updated_at'    => $now,
+            ];
+        }
+
+        foreach (array_chunk($imagesToInsert, 400) as $chunk) {
+            PlaceImage::insert($chunk);
+        }
+    }
+
+    protected function syncOperatingHours(array $idBySlug, array $metaBySlug, string $now): void
+    {
+        $hoursByKey = [];
+        foreach ($metaBySlug as $slug => $meta) {
+            if (empty($meta['hours']) || !isset($idBySlug[$slug])) {
+                continue;
+            }
+
+            $placeId = $idBySlug[$slug];
+            foreach ($this->parseOpeningHoursRows($placeId, $meta['hours'], $now) as $row) {
+                $hoursByKey[$placeId . ':' . $row['day_of_week']] = $row;
+            }
+        }
+
+        $hourRows = array_values($hoursByKey);
+        foreach (array_chunk($hourRows, 500) as $chunk) {
+            OperatingHour::upsert(
+                $chunk,
+                ['place_id', 'day_of_week'],
+                ['opens_at', 'closes_at', 'is_closed', 'updated_at']
+            );
+        }
+    }
+
+    protected function parseOpeningHoursRows(int $placeId, array $rawHours, string $now): array
+    {
+        $dayMap = [
+            'sunday'    => 0,
+            'monday'    => 1,
+            'tuesday'   => 2,
+            'wednesday' => 3,
+            'thursday'  => 4,
+            'friday'    => 5,
+            'saturday'  => 6,
+        ];
+
+        $rows = [];
+        foreach ($rawHours as $entry) {
+            $dayName = strtolower(trim($entry['day'] ?? ''));
+            if (!isset($dayMap[$dayName])) {
+                continue;
+            }
+
+            $dayNum = $dayMap[$dayName];
+            $hoursStr = trim($entry['hours'] ?? '');
+
+            if (empty($hoursStr) || str_contains(strtolower($hoursStr), 'closed')) {
+                $rows[] = [
+                    'place_id'    => $placeId,
+                    'day_of_week' => $dayNum,
+                    'opens_at'    => null,
+                    'closes_at'   => null,
+                    'is_closed'   => true,
+                    'created_at'  => $now,
+                    'updated_at'  => $now,
+                ];
+                continue;
+            }
+
+            if (str_contains(strtolower($hoursStr), 'open 24 hours') || str_contains(strtolower($hoursStr), '24 hours')) {
+                $rows[] = [
+                    'place_id'    => $placeId,
+                    'day_of_week' => $dayNum,
+                    'opens_at'    => '00:00:00',
+                    'closes_at'   => '23:59:59',
+                    'is_closed'   => false,
+                    'created_at'  => $now,
+                    'updated_at'  => $now,
+                ];
+                continue;
+            }
+
+            $hoursStr = str_replace(["\u{202F}", "\u{00A0}"], ' ', $hoursStr);
+            $parts = preg_split('/ to |–|-/i', $hoursStr);
+
+            if (count($parts) === 2) {
+                try {
+                    $rows[] = [
+                        'place_id'    => $placeId,
+                        'day_of_week' => $dayNum,
+                        'opens_at'    => Carbon::parse(trim($parts[0]))->format('H:i:s'),
+                        'closes_at'   => Carbon::parse(trim($parts[1]))->format('H:i:s'),
+                        'is_closed'   => false,
+                        'created_at'  => $now,
+                        'updated_at'  => $now,
+                    ];
+                } catch (\Throwable) {
+                    // Ignore unparseable individual day format
+                }
+            }
+        }
+
+        return $rows;
     }
 
     /**
@@ -269,66 +470,5 @@ class ImportScrapedPlacesCommand extends Command
         }
 
         return $categories;
-    }
-
-    /**
-     * Parse and import Google Maps operating hours into our schema.
-     */
-    protected function importOperatingHours(int $placeId, array $rawHours): void
-    {
-        $dayMap = [
-            'sunday'    => 0,
-            'monday'    => 1,
-            'tuesday'   => 2,
-            'wednesday' => 3,
-            'thursday'  => 4,
-            'friday'    => 5,
-            'saturday'  => 6,
-        ];
-
-        foreach ($rawHours as $entry) {
-            $dayName = strtolower(trim($entry['day'] ?? ''));
-            if (!isset($dayMap[$dayName])) {
-                continue;
-            }
-
-            $dayNum = $dayMap[$dayName];
-            $hoursStr = trim($entry['hours'] ?? '');
-
-            if (empty($hoursStr) || str_contains(strtolower($hoursStr), 'closed')) {
-                OperatingHour::updateOrCreate(
-                    ['place_id' => $placeId, 'day_of_week' => $dayNum],
-                    ['is_closed' => true, 'opens_at' => null, 'closes_at' => null]
-                );
-                continue;
-            }
-
-            if (str_contains(strtolower($hoursStr), 'open 24 hours') || str_contains(strtolower($hoursStr), '24 hours')) {
-                OperatingHour::updateOrCreate(
-                    ['place_id' => $placeId, 'day_of_week' => $dayNum],
-                    ['is_closed' => false, 'opens_at' => '00:00:00', 'closes_at' => '23:59:59']
-                );
-                continue;
-            }
-
-            // e.g. "11 AM to 11 PM" or "8:30 AM to 10:00 PM"
-            // Replace unicode non-breaking space
-            $hoursStr = str_replace(["\u{202F}", "\u{00A0}"], ' ', $hoursStr);
-            $parts = preg_split('/ to |–|-/i', $hoursStr);
-
-            if (count($parts) === 2) {
-                try {
-                    $opensAt = Carbon::parse(trim($parts[0]))->format('H:i:s');
-                    $closesAt = Carbon::parse(trim($parts[1]))->format('H:i:s');
-
-                    OperatingHour::updateOrCreate(
-                        ['place_id' => $placeId, 'day_of_week' => $dayNum],
-                        ['is_closed' => false, 'opens_at' => $opensAt, 'closes_at' => $closesAt]
-                    );
-                } catch (\Throwable) {
-                    // Ignore unparseable individual day format
-                }
-            }
-        }
     }
 }
