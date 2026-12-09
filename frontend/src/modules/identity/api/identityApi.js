@@ -1,4 +1,4 @@
-import apiClient from '@/api/client';
+import apiClient, { GOOGLE_AUTH_REDIRECT_URL } from '@/api/client';
 
 export const identityApi = {
   login: async (credentials) => {
@@ -41,7 +41,7 @@ export const identityApi = {
 
   getGoogleAuthUrl: async () => {
     const response = await apiClient.get('/auth/google/redirect');
-    return response.data?.url || '/api/v1/auth/google/redirect';
+    return response.data?.url || GOOGLE_AUTH_REDIRECT_URL;
   },
 
   forgotPassword: async (email) => {

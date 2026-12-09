@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { Mail, Lock, Eye, EyeOff, ArrowLeft, ArrowRight, AlertCircle, ShieldCheck } from 'lucide-react';
 import { MaedLogo } from '@/shared/components/MaedLogo';
+import { GOOGLE_AUTH_REDIRECT_URL } from '@/api/client';
 
 export function LoginPage() {
   const { login, isAuthenticated, user } = useAuth();
@@ -102,7 +103,7 @@ export function LoginPage() {
               {/* Social Google OAuth Button */}
               <div className="mb-5">
                 <a
-                  href="/api/v1/auth/google/redirect"
+                  href={GOOGLE_AUTH_REDIRECT_URL}
                   className="w-full h-11 px-4 rounded-full border border-white/20 bg-black/40 hover:bg-black/70 hover:border-white text-white font-semibold text-xs tracking-wide shadow-sm transition flex items-center justify-center gap-3 backdrop-blur-md active:scale-[0.98]"
                 >
                   <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
